@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { Sheet } from "./Sheet.jsx";
 
-const ABS = { krank: "krank", urlaub: "im Urlaub", fortbildung: "in Fortbildung", zeitausgleich: "im Zeitausgleich" };
+const ABS = { krank: "krank", urlaub: "im Urlaub", fortbildung: "in Fortbildung", zeitausgleich: "im Zeitausgleich", sonstiges: "abwesend" };
 const iso = d => d.toLocaleDateString("sv-SE");
 const fd = s => new Date(s + "T12:00").toLocaleDateString("de-AT", { weekday: "short", day: "2-digit", month: "2-digit" });
 

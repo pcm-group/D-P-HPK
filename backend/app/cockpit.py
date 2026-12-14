@@ -15,7 +15,7 @@ from .zeit import cfg_at, compute_range, param_at
 
 router = APIRouter()
 VIEW = Depends(require("teamleitung", "leitung", "admin"))
-ABS = ("krank", "urlaub", "fortbildung", "zeitausgleich")
+ABS = ("krank", "urlaub", "fortbildung", "zeitausgleich", "sonstiges")
 
 
 def users_in_scope(s, c, team):

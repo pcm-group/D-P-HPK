@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from .auth import current, require
 from .db import tenant_session
-from .models import Absence, CalendarException, DaySheet, Entry, Setting, TherapistParam, Trip, User, Vehicle
+from .models import Absence, CalendarException, DaySheet, Entry, Location, Setting, TherapistParam, Trip, User, Vehicle
 
 router = APIRouter()
 DEFAULTS = {"fahrzeit_anteil_arbeit": 0.75, "fahrzeit_rest_zaehlt_als_arbeit": False, "rundung_min": 1, "km_satz_pkw": 0.5, "km_satz_motorrad": 0.24, "km_satz_fahrrad": 0.38, "saldo_plus_max_h": 0, "saldo_minus_max_h": 0, "cockpit_abweichung_pct": 10, "patientenausfall_minusstunden": False}  # Sätze sind Startwerte, in Verwaltung → Regeln prüfen/anpassen
@@ -107,7 +107,7 @@ def target(c, user):
     return uuid.UUID(user) if user else uuid.UUID(c["sub"])
 
 
-ABS_LABEL = {"krank": "Krankenstand", "urlaub": "Urlaub", "fortbildung": "Fortbildung", "zeitausgleich": "Zeitausgleich"}
+ABS_LABEL = {"krank": "Krankenstand", "urlaub": "Urlaub", "fortbildung": "Fortbildung", "zeitausgleich": "Zeitausgleich", "sonstiges": "Sonstige Abwesenheit"}
 
 
 def compute_range(s, uid, frm: date, to: date) -> dict:
@@ -140,7 +140,7 @@ def compute_range(s, uid, frm: date, to: date) -> dict:
     today = date.today()
     days = []
     tot = {"ist_min": 0, "soll_min": 0, "vorlaeufig_min": 0, "km": 0.0, "km_geld": 0.0, "tage_offen": 0, "tage_fehlen": 0, "soll_konfiguriert": True,
-           "arbeit_min": 0, "fahrt_arbeit_min": 0, "fahrzeit_min": 0, "heim_min": 0, "abw_tage": {"krank": 0, "urlaub": 0, "fortbildung": 0, "zeitausgleich": 0}, "feiertage": 0}
+           "arbeit_min": 0, "fahrt_arbeit_min": 0, "fahrzeit_min": 0, "heim_min": 0, "abw_tage": {"krank": 0, "urlaub": 0, "fortbildung": 0, "zeitausgleich": 0, "sonstiges": 0}, "feiertage": 0}
 
     def sheet_row(sh):
         cf = cfg_of(cfgs, sh.datum)
@@ -301,6 +301,13 @@ def put_params(uid: uuid.UUID, b: ParamIn, c=Depends(require("leitung", "admin")
             raise HTTPException(422, "ungültiges Tagesfenster oder Punktezahl")
         p.start_lat, p.start_lon, p.max_km_tag, p.max_punkte_tag = b.start_lat, b.start_lon, b.max_km_tag, b.max_punkte_tag
         p.heim_adresse = (b.heim_adresse or "").strip() or None
+        home = s.scalar(select(Location).where(Location.owner_user_id == uid))  # eigene Adresse als wählbarer Start/Ziel bei Fahrten
+        if p.heim_adresse:
+            if not home:
+                home = Location(tenant_id=uuid.UUID(c["tid"]), typ="zuhause", owner_user_id=uid, name="Zuhause"); s.add(home)
+            home.name = f"Zuhause ({s.get(User, uid).name})"; home.adresse = p.heim_adresse; home.lat, home.lon = b.start_lat, b.start_lon
+        elif home:
+            home.name = f"Zuhause ({s.get(User, uid).name}), ohne Adresse"
         p.qualifikationen = ",".join(sorted({x.strip().lower() for x in b.qualifikationen.split(",") if x.strip()}))
         return {"ok": True}
 

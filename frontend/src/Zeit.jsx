@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { api } from "./api.js";
+import { api, download, upload } from "./api.js";
 import { Sheet } from "./Sheet.jsx";
 import { ExportBtn } from "./Monat.jsx";
 
 export const dur = m => { const a = Math.abs(Math.round(m)); return `${m < 0 ? "−" : ""}${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")} h`; };
 const eur = n => n.toLocaleString("de-AT", { style: "currency", currency: "EUR" });
-export const ABS = { krank: "Krankenstand", urlaub: "Urlaub", fortbildung: "Fortbildung", zeitausgleich: "Zeitausgleich" };
+export const ABS = { krank: "Krankenstand", urlaub: "Urlaub", fortbildung: "Fortbildung", zeitausgleich: "Zeitausgleich", sonstiges: "Sonstige Abwesenheit" };
 const ym = d => d.toLocaleDateString("sv-SE").slice(0, 7);
 const lastDay = m => { const [y, mo] = m.split("-").map(Number); return `${m}-${String(new Date(y, mo, 0).getDate()).padStart(2, "0")}`; };
 
@@ -72,7 +72,9 @@ export default function Zeit({ me }) {
           <h2>Abwesenheiten</h2>
           <ul className="entries">{abs.map(a => (
             <li key={a.id} className="entry"><div className="static"><time>{new Date(a.von + "T12:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit" })}{a.bis !== a.von && "–" + new Date(a.bis + "T12:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit" })}</time>
-              <div><b>{ABS[a.typ]} <em className={"chip " + a.status}>{a.status}</em></b>{a.kommentar && <span>{a.kommentar}</span>}</div>
+              <div><b>{ABS[a.typ]} <em className={"chip " + a.status}>{a.status}</em></b>{a.kommentar && <span>{a.kommentar}</span>}
+                {a.dokumente?.map(d => <button key={d.id} className="link" onClick={() => download(`/absence-documents/${d.id}`).catch(e => alert(e.message))}>📎 {d.name}</button>)}
+                {a.typ === "krank" && !a.dokumente?.length && <label className="link">Krankmeldung hochladen<input type="file" accept="application/pdf,image/png,image/jpeg" hidden onChange={async e => { const f = e.target.files[0]; if (!f) return; try { await upload(`/absences/${a.id}/documents`, f); refresh(); } catch (x) { alert(x.message); } }} /></label>}</div>
               {(a.status === "beantragt" || manager) && <button className="link" onClick={async () => { await api(`/absences/${a.id}`, { method: "DELETE" }).catch(e => alert(e.message)); refresh(); }}>{a.status === "beantragt" ? "Zurückziehen" : "Stornieren"}</button>}</div></li>))}
             {abs.length === 0 && <li className="muted empty">Keine Abwesenheiten in diesem Monat.</li>}
           </ul>
@@ -120,16 +122,21 @@ export default function Zeit({ me }) {
   );
 }
 
-function AbsenceForm({ user, month, onClose, onDone }) {
-  const [f, setF] = useState({ typ: "urlaub", von: month + "-01", bis: month + "-01", kommentar: "" }); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+export function AbsenceForm({ user, month, datum, onClose, onDone }) {
+  const d0 = datum || month + "-01";
+  const [f, setF] = useState({ typ: "urlaub", von: d0, bis: d0, kommentar: "" }); const [file, setFile] = useState(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const set = k => e => setF({ ...f, [k]: e.target.value, ...(k === "von" && e.target.value > f.bis ? { bis: e.target.value } : {}) });
   return (
     <Sheet title="Abwesenheit" onClose={onClose}>
-      <form onSubmit={async e => { e.preventDefault(); setBusy(true); setErr(""); try { await api("/absences", { method: "POST", body: { ...f, user_id: user || null, kommentar: f.kommentar || null } }); onDone(); } catch (x) { setErr(x.message); setBusy(false); } }}>
+      <form onSubmit={async e => { e.preventDefault(); setBusy(true); setErr(""); try {
+        const a = await api("/absences", { method: "POST", body: { ...f, user_id: user || null, kommentar: f.kommentar || null } });
+        if (file) { try { await upload(`/absences/${a.id}/documents`, file); } catch (x) { alert("Abwesenheit gespeichert, aber die Datei nicht: " + x.message); } }
+        onDone(); } catch (x) { setErr(x.message); setBusy(false); } }}>
         <label>Art<select value={f.typ} onChange={set("typ")}>{Object.entries(ABS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <div className="row"><label>Von<input type="date" value={f.von} onChange={set("von")} required /></label><label>Bis<input type="date" value={f.bis} min={f.von} onChange={set("bis")} required /></label></div>
         <label>Anmerkung (keine Diagnose angeben)<textarea rows="2" value={f.kommentar} onChange={set("kommentar")} /></label>
-        <p className="muted">{f.typ === "krank" ? "Krankenstand gilt sofort. Die Tage zählen mit dem Tagessoll." : "Wird von der Leitung genehmigt. Genehmigte Tage zählen mit dem Tagessoll."}</p>
+        {f.typ === "krank" && <label>Krankmeldung (PDF, Foto oder Scan, optional)<input type="file" accept="application/pdf,image/png,image/jpeg" onChange={e => setFile(e.target.files[0] || null)} /></label>}
+        <p className="muted">{f.typ === "krank" ? "Krankenstand gilt sofort. Die Krankmeldung kann auch später hochgeladen werden. Die Tage zählen mit dem Tagessoll." : "Wird von der Leitung genehmigt. Genehmigte Tage zählen mit dem Tagessoll."}</p>
         {err && <p className="err" role="alert">{err}</p>}
         <div className="actions"><button className="primary" disabled={busy}>{f.typ === "krank" ? "Speichern" : "Beantragen"}</button></div>
       </form>

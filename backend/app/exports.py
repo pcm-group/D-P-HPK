@@ -209,7 +209,7 @@ def client_pdf(client: uuid.UUID, frm: date, to: date, c=Depends(current)):
 
 # ---------------- Lohnverrechnung
 COLS = ["Name", "E-Mail", "Soll (h)", "Gesamtarbeitszeit (h)", "Arbeitszeit (h)", "Fahrzeit als Arbeit (h)", "Fahrzeit gesamt (h)", "Heimarbeit (h)",
-        "Urlaub (Tage)", "Krank (Tage)", "Fortbildung (Tage)", "Zeitausgleich (Tage)", "Feiertage (Tage)", "Saldo Monat (h)", "Kilometer", "Kilometergeld (EUR)"]
+        "Urlaub (Tage)", "Krank (Tage)", "Fortbildung (Tage)", "Zeitausgleich (Tage)", "Sonstige Abwesenheit (Tage)", "Feiertage (Tage)", "Saldo Monat (h)", "Kilometer", "Kilometergeld (EUR)"]
 
 
 def payroll_rows(c, jahr, monat):
@@ -223,7 +223,7 @@ def payroll_rows(c, jahr, monat):
                 continue
             t = compute_range(s, u.id, von, bis)["summary"]; a = t["abw_tage"]; h = lambda m: m / 60
             out.append([u.name, u.email, h(t["soll_min"]), h(t["ist_min"]), h(t["arbeit_min"]), h(t["fahrt_arbeit_min"]), h(t["fahrzeit_min"]), h(t["heim_min"]),
-                        a["urlaub"], a["krank"], a["fortbildung"], a["zeitausgleich"], t["feiertage"], h(t["saldo_min"]), t["km"], t["km_geld"]])
+                        a["urlaub"], a["krank"], a["fortbildung"], a["zeitausgleich"], a["sonstiges"], t["feiertage"], h(t["saldo_min"]), t["km"], t["km_geld"]])
         return out
 
 

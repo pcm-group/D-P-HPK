@@ -25,7 +25,7 @@ t1, t2 = users["thera@pcm.local"], users["thera2@pcm.local"]
 
 base_p = dict(tage=[1, 2, 3, 4, 5], bundesland="S", ferien_frei="nein", max_punkte_tag=6, tag_von="08:00", tag_bis="17:00", qualifikationen="")
 call("PUT", f"/users/{t1}/params", dict(base_p, soll_h_woche=20, start_lat=47.3933, start_lon=13.6889, heim_adresse="Hauptstraße 1, 8970 Schladming", gueltig_ab="2026-01-01"))
-call("PUT", f"/users/{t2}/params", dict(base_p, soll_h_woche=25, start_lat=47.5667, start_lon=14.2436, gueltig_ab="2026-01-01"))
+call("PUT", f"/users/{t2}/params", dict(base_p, soll_h_woche=25, start_lat=47.5667, start_lon=14.2436, heim_adresse="Hauptplatz 1, 8940 Liezen", gueltig_ab="2026-01-01"))
 
 # (Name, Typ, Adresse, lat, lon)
 ORTE = [("Praxis Schladming", "praxis", "Hauptstraße, 8970 Schladming", 47.3933, 13.6889),

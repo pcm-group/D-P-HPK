@@ -1,14 +1,16 @@
 """Fahrzeuge, Abwesenheiten, Feiertage/Schließtage, Schulferien. Pflege durch Leitung/Admin; Therapeuten pflegen eigene Fahrzeuge und beantragen eigene Abwesenheiten."""
 import logging, uuid
 from datetime import date, timedelta
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from .auth import current, require
 from .db import tenant_session
 from .mail import BASE_URL, send_mail
-from .models import Absence, CalendarException, SchoolHoliday, User, Vehicle
+from .models import Absence, AbsenceDocument, CalendarException, SchoolHoliday, User, Vehicle
+from .klienten import MAGIC, MAX_DOC
 from .sheets import APPROVER, audit, roles, uid
 
 log = logging.getLogger(__name__)
@@ -16,7 +18,7 @@ router = APIRouter()
 MGR = Depends(require("leitung", "admin"))
 LAENDER = ["B", "K", "N", "O", "S", "St", "T", "V", "W"]
 VEHICLE_TYPES = {"pkw", "motorrad", "fahrrad"}
-ABSENCE_TYPES = {"krank", "urlaub", "fortbildung", "zeitausgleich"}
+ABSENCE_TYPES = {"krank", "urlaub", "fortbildung", "zeitausgleich", "sonstiges"}
 
 
 def tid(c): return uuid.UUID(c["tid"])
@@ -100,7 +102,15 @@ def notify(to, subject, body):
         except Exception: log.exception("Mail an %s fehlgeschlagen", t)
 
 
-def a_out(a, name=None): return {"id": a.id, "user_id": a.user_id, "user": name, "typ": a.typ, "von": a.von, "bis": a.bis, "status": a.status, "kommentar": a.kommentar}
+def a_out(a, name=None, docs=()): return {"id": a.id, "user_id": a.user_id, "user": name, "typ": a.typ, "von": a.von, "bis": a.bis, "status": a.status, "kommentar": a.kommentar,
+                                         "dokumente": [{"id": d.id, "name": d.name} for d in docs]}
+
+
+def docs_of(s, ids):
+    m = {}
+    for d in s.scalars(select(AbsenceDocument).where(AbsenceDocument.absence_id.in_(list(ids))).order_by(AbsenceDocument.created_at)):
+        m.setdefault(d.absence_id, []).append(d)
+    return m
 
 
 @router.post("/absences", status_code=201)
@@ -134,7 +144,8 @@ def absences(frm: date, to: date, user: uuid.UUID | None = None, c=Depends(curre
         target = user or uid(c)
         can_manage(s, c, target)
         q = select(Absence).where(Absence.user_id == target, Absence.von <= to, Absence.bis >= frm).order_by(Absence.von)
-        return [a_out(a) for a in s.scalars(q)]
+        al = list(s.scalars(q)); dm = docs_of(s, [a.id for a in al])
+        return [a_out(a, docs=dm.get(a.id, ())) for a in al]
 
 
 @router.get("/absences/pending")
@@ -145,7 +156,8 @@ def pending_absences(c=Depends(current)):
         q = select(Absence, User.name).join(User, User.id == Absence.user_id).where(Absence.status == "beantragt").order_by(Absence.von)
         if not roles(c) & {"leitung", "admin"}:
             q = q.where(User.team_id == s.get(User, uid(c)).team_id)
-        return [a_out(a, n) for a, n in s.execute(q)]
+        rows = list(s.execute(q)); dm = docs_of(s, [a.id for a, _ in rows])
+        return [a_out(a, n, dm.get(a.id, ())) for a, n in rows]
 
 
 class Decision(BaseModel):
@@ -309,3 +321,48 @@ def del_ferien(fid: uuid.UUID, c=MGR):
         if not x:
             raise HTTPException(404)
         s.delete(x)
+
+
+# ---------------- Krankmeldung & Co. (Datei zur Abwesenheit): Person selbst und Vorgesetzte
+@router.post("/absences/{aid}/documents", status_code=201)
+async def upload_absence_doc(aid: uuid.UUID, req: Request, name: str, c=Depends(current)):
+    data = await req.body()
+    if not data or len(data) > MAX_DOC:
+        raise HTTPException(413 if data else 422, "Datei leer oder größer als 10 MB")
+    mime = next((m for k, m in MAGIC.items() if data.startswith(k)), None)
+    if not mime:
+        raise HTTPException(422, "Nur PDF, PNG oder JPG")
+    with tenant_session(c["tid"]) as s:
+        a = s.get(Absence, aid)
+        if not a:
+            raise HTTPException(404)
+        can_manage(s, c, a.user_id)
+        locked(s, a.von, a.bis)
+        d = AbsenceDocument(tenant_id=tid(c), absence_id=aid, name=name[:200], mime=mime, size=len(data), data=data, uploaded_by=uid(c))
+        s.add(d); s.flush()
+        audit(s, c, "absence", a.id, "dokument", neu={"name": d.name})
+        return {"id": d.id, "name": d.name}
+
+
+@router.get("/absence-documents/{did}")
+def get_absence_doc(did: uuid.UUID, c=Depends(current)):
+    with tenant_session(c["tid"]) as s:
+        d = s.get(AbsenceDocument, did)
+        if not d:
+            raise HTTPException(404)
+        can_manage(s, c, s.get(Absence, d.absence_id).user_id)
+        fn = d.name.replace('"', "")
+        return Response(d.data, media_type=d.mime, headers={"Content-Disposition": f'attachment; filename="{fn}"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.delete("/absence-documents/{did}", status_code=204)
+def delete_absence_doc(did: uuid.UUID, c=Depends(current)):
+    with tenant_session(c["tid"]) as s:
+        d = s.get(AbsenceDocument, did)
+        if not d:
+            raise HTTPException(404)
+        a = s.get(Absence, d.absence_id)
+        can_manage(s, c, a.user_id)
+        locked(s, a.von, a.bis)
+        audit(s, c, "absence", a.id, "dokument_geloescht", alt={"name": d.name})
+        s.delete(d)

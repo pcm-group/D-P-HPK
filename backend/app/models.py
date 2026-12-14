@@ -53,6 +53,7 @@ class Location(TenantRow, Base):
     lat: Mapped[float | None]
     lon: Mapped[float | None]  # PostGIS later, when the optimizer needs it
     team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("teams.id"))
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))  # persönlicher Ort (Zuhause): nur für diese Person und die Leitung sichtbar
 
 
 class DaySheet(TenantRow, Base):
@@ -155,7 +156,7 @@ class Vehicle(TenantRow, Base):
 class Absence(TenantRow, Base):
     __tablename__ = "absences"
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    typ: Mapped[str] = mapped_column(String(20))  # krank|urlaub|fortbildung|zeitausgleich
+    typ: Mapped[str] = mapped_column(String(20))  # krank|urlaub|fortbildung|zeitausgleich|sonstiges
     von: Mapped[date]
     bis: Mapped[date]
     status: Mapped[str] = mapped_column(String(20), default="beantragt")  # beantragt|genehmigt|abgelehnt
@@ -287,6 +288,16 @@ class ClientDocument(TenantRow, Base):  # hochgeladener Bescheid (PDF/Bild), lie
     __tablename__ = "client_documents"
     client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id"))
     decision_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("client_decisions.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(200))
+    mime: Mapped[str] = mapped_column(String(40))
+    size: Mapped[int]
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    uploaded_by: Mapped[uuid.UUID | None]
+
+
+class AbsenceDocument(TenantRow, Base):  # z.B. Krankmeldung, sichtbar für Person und Vorgesetzte
+    __tablename__ = "absence_documents"
+    absence_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("absences.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(200))
     mime: Mapped[str] = mapped_column(String(40))
     size: Mapped[int]

@@ -6,7 +6,8 @@ import { FilterBar, has } from "./Filter.jsx";
 const TAG = ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const dur = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`;
 // Google-Maps-Route eines Tages: Start (Heimat, falls bekannt) → Arbeitspunkte → zurück; ohne API-Key per Link
-const mapsUrl = (as, home) => {
+const mapsUrl = (as, coords, adr) => {
+  const home = adr ? encodeURIComponent(adr) : coords; // Adresse, falls hinterlegt
   let pts = as.filter(a => a.lat != null).map(a => `${a.lat},${a.lon}`);
   if (home) pts = [home, ...pts, home];
   pts = pts.filter((x, i, l) => x !== l[i - 1]);
@@ -74,8 +75,9 @@ function Detail({ id, manager, onBack, onRe }) {
       {d.weeks.filter(w => !q || has(w.name, q) || w.assignments.some(a => has(a.kuerzel, q) || has(a.location, q))).map(w0 => { const w = { ...w0, assignments: w0.assignments.filter(a => (!wd || a.wochentag === +wd) && (!q || has(w0.name, q) || has(a.kuerzel, q) || has(a.location, q))) }; return (
         <section key={w.id}>
           <h3>{w.name}</h3>
+          {w.start_adresse && <p className="muted">Start: {w.start_adresse}</p>}
           <p className="muted">{dur(w.arbeit_min)} Arbeit von {dur(w.soll_min)} Soll · {dur(w.fahrt_min)} Fahrt · {w.km} km</p>
-          {[1, 2, 3, 4, 5, 6, 7].map(day => { const u = mapsUrl(w.assignments.filter(a => a.wochentag === day), w.start); return u && <a key={day} className="link" href={u} target="_blank" rel="noreferrer">Route {TAG[day]} in Google Maps ↗</a>; })}
+          {[1, 2, 3, 4, 5, 6, 7].map(day => { const u = mapsUrl(w.assignments.filter(a => a.wochentag === day), w.start, w.start_adresse); return u && <a key={day} className="link" href={u} target="_blank" rel="noreferrer">Route {TAG[day]} in Google Maps ↗</a>; })}
           {w.assignments.map(a => (
             <button key={a.id} className="entry" style={{ textAlign: "left", width: "100%" }} disabled={!draft} onClick={() => setEdit(a)}>
               <b>{TAG[a.wochentag]} {a.von}–{a.bis}</b> {a.kuerzel} {a.fixiert && <em className="chip">fix</em>}

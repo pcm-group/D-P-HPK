@@ -144,7 +144,7 @@ def plan(pid: uuid.UUID, c=Depends(current)):
                    .where(Assignment.week_plan_id == wp.id).order_by(Assignment.wochentag, Assignment.von))]
             work = sum(mn(time.fromisoformat(a["bis"])) - mn(time.fromisoformat(a["von"])) for a in asg)
             p = param_of(load_params(s, u.id), pr.gueltig_ab)
-            weeks.append({"id": wp.id, "user_id": u.id, "name": u.name, "start": p and p.start_lat is not None and f"{p.start_lat},{p.start_lon}" or None, "soll_min": round(p.soll_h_woche * 60) if p else None, "arbeit_min": work,
+            weeks.append({"id": wp.id, "user_id": u.id, "name": u.name, "start": p and p.start_lat is not None and f"{p.start_lat},{p.start_lon}" or None, "start_adresse": p and p.heim_adresse or None, "soll_min": round(p.soll_h_woche * 60) if p else None, "arbeit_min": work,
                           "fahrt_min": sum(a["fahrt_min"] for a in asg), "km": round(sum(a["fahrt_km"] for a in asg), 1), "assignments": asg})
         return p_out(pr) | {"kennzahlen": pr.kennzahlen, "weeks": sorted(weeks, key=lambda w: w["name"])}
 

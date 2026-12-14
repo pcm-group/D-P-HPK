@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, hasToken, login, logout, OfflineError } from "./api.js";
 import { enqueue, flush, overlay, queue, setQueue } from "./offline.js";
 import Admin, { Account } from "./Admin.jsx";
-import Zeit, { dur, ABS } from "./Zeit.jsx";
+import Zeit, { dur, ABS, AbsenceForm } from "./Zeit.jsx";
 import Monat from "./Monat.jsx";
 import Cockpit from "./Cockpit.jsx";
 import Planung from "./Planung.jsx";
@@ -129,6 +129,9 @@ function Today({ me, datum, setDatum }) {
   const [modal, setModal] = useState(null); // {kind:'entry'|'sign', entry?}
   const [wartend, setWartend] = useState(queue()); const [online, setOnline] = useState(navigator.onLine); const [missing, setMissing] = useState([]); const [allMiss, setAllMiss] = useState(false);
   const sheet = useMemo(() => raw && overlay(raw, wartend), [raw, wartend]);
+  const [abs, setAbs] = useState([]); const [absForm, setAbsForm] = useState(false);  // Abwesenheiten an diesem Tag
+  const loadAbs = useCallback(() => api(`/absences?frm=${datum}&to=${datum}`).then(setAbs).catch(() => setAbs([])), [datum]);
+  useEffect(() => { loadAbs(); }, [loadAbs]);
   const load = useCallback(() => api(`/day-sheets/open?datum=${datum}`, { method: "POST" }).then(s => api(`/day-sheets/${s.id}?alle=true`)).then(setSheet).catch(e => setErr(e.message)), [datum]);
   useEffect(() => { setSheet(null); setErr(""); load(); }, [load]);
   const sync = useCallback(async () => { if (queue().length && (await flush())) await load(); setWartend(queue()); }, [load]);
@@ -159,6 +162,7 @@ function Today({ me, datum, setDatum }) {
         <button aria-label="Folgetag" onClick={() => shift(1)}>›</button>
       </div>
       <h2>{fmtDay(datum)} {sheet && <span className={"chip " + sheet.status}>{STATUS[sheet.status]}</span>}</h2>
+      {abs.map(a => <p key={a.id} className="note" role="status"><b>{ABS[a.typ]}</b> ({a.status}){a.dokumente?.length > 0 && " · Krankmeldung hochgeladen"}</p>)}
       {!online && <p className="note">Offline. Neue Einträge werden gespeichert und automatisch übertragen, sobald du wieder Netz hast.</p>}
       {missing.length > 0 && (
         <div className="note" role="status"><b>Das fehlt noch ({missing.length} Tage):</b>
@@ -199,6 +203,7 @@ function Today({ me, datum, setDatum }) {
           )}
           <div className="actions">
             {editable && <button className="secondary" onClick={() => setModal({ kind: "entry" })}>+ Eintrag</button>}
+            {online && <button className="secondary" onClick={() => setAbsForm(true)}>Krank / Urlaub / Sonstiges</button>}
           </div>
           {sheet.status === "eingereicht" && <p className="muted">Wartet auf Freigabe durch die Leitung.</p>}
           {sheet.status === "abgelehnt" && <p className="err">Zur Überarbeitung zurückgegeben{sheet.ablehnung ? `: ${sheet.ablehnung}` : ""}. Bitte korrigieren und den Monat unter "Monat" erneut einreichen.</p>}
@@ -220,6 +225,7 @@ function Today({ me, datum, setDatum }) {
           })}
           onDelete={() => run(() => act({ op: "delete", id: modal.entry.id }, () => api(`/entries/${modal.entry.id}`, { method: "DELETE" }), modal.entry.pending))} />
       )}
+      {absForm && <AbsenceForm datum={datum} onClose={() => setAbsForm(false)} onDone={() => { setAbsForm(false); loadAbs(); load(); }} />}
       {modal?.kind === "cancel" && <CancelForm entry={modal.entry} sheet={sheet} locs={locs} onClose={() => setModal(null)} onDone={() => run(async () => {})} />}
       {modal?.kind === "sign" && (
         <SignPad entry={modal.entry} datum={datum} onClose={() => setModal(null)}

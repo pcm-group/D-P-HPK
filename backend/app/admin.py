@@ -2,7 +2,7 @@
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from .auth import check_pw, current, hash_pw, require
@@ -167,7 +167,10 @@ def loc_check(b: LocationIn):
 @router.get("/locations")
 def locations(c=Depends(current)):
     with tenant_session(c["tid"]) as s:
-        return [loc_out(l) for l in s.scalars(select(Location).order_by(Location.name))]
+        q = select(Location).order_by(Location.name)
+        if not set(c["roles"].split(",")) & {"leitung", "admin"}:  # fremde Heimadressen bleiben privat
+            q = q.where(or_(Location.owner_user_id.is_(None), Location.owner_user_id == uuid.UUID(c["sub"])))
+        return [loc_out(l) for l in s.scalars(q)]
 
 
 @router.post("/locations", status_code=201)
