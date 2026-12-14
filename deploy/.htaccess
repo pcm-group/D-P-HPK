@@ -1,0 +1,8 @@
+# hpk.pcmdwp.at: alles an uvicorn auf 127.0.0.1:8431 (gleiches Muster wie cms.unifyr.at)
+RewriteEngine On
+RewriteRule ^api/v1/(.*)$ http://127.0.0.1:8431/$1 [P,L,QSA]
+RewriteRule ^$ /index.html [L]
+<IfModule mod_headers.c>
+RequestHeader set X-Forwarded-Proto "https"
+Header set X-Content-Type-Options "nosniff"
+</IfModule>
