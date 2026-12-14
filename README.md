@@ -41,7 +41,7 @@ Nur Testdaten. Vor echtem Einsatz Passwörter ändern.
 
 Demo-Daten auf dem Live-System: 9 Arbeitspunkte (Praxis Eben und 8 im Ennstal mit ungefähren Koordinaten), 13 Klient:innen mit erfundenen Bescheiden (K-017, E-101 bis E-106 für West, E-201 bis E-206 für Ost), vier Textbausteine, zwei Wochenpläne (ab 04.01.2027 ausgerollt, ab 01.02.2027 Entwurf), Beispieleinträge im Dezember 2026 und März 2027.
 
-Die Demo-Daten liegen in der Datenbank der Live-Instanz, nicht als Seed-Skript im Repo. Ein neuer Mandant mit Admin entsteht mit `create_tenant.py`.
+Neu aufbauen (idempotent, über die API, nach `create_tenant.py`): `python backend/seed_demo.py <url> <organisation> <admin-email> <admin-passwort>`. Es legt die zwei Therapeut:innen (Startpasswörter wie oben, beim ersten Login ist ein Wechsel Pflicht), Parameter, Arbeitspunkte, Klient:innen mit Bescheid und Zuteilung sowie Textbausteine an. Pläne und Beispieleinträge gehören nicht dazu, die erzeugst du in der App unter „Planung“ und „Heute“.
 
 ## Lokal starten
 
@@ -70,5 +70,4 @@ Neuen Mandanten anlegen: `python create_tenant.py <slug> "<Name>" <admin-email> 
 ## Noch offen
 
 - Zwei-Faktor-Anmeldung.
-- Demo-Daten als Seed-Skript.
 - Test auf echten iOS-/Android-Geräten (bisher nur Browser im Handyformat).
